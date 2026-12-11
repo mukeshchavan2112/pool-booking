@@ -1,0 +1,41 @@
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: pool_booking_postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-pool_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pool_password}
+      POSTGRES_DB: ${POSTGRES_DB:-pool_booking}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-pool_user} -d ${POSTGRES_DB:-pool_booking}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: pool_booking_api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-pool_user}:${POSTGRES_PASSWORD:-pool_password}@postgres:5432/${POSTGRES_DB:-pool_booking}
+      JWT_SECRET: ${JWT_SECRET:-dev-secret-change-in-production}
+      JWT_EXPIRE_MINUTES: ${JWT_EXPIRE_MINUTES:-1440}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-your-google-oauth-client-id.apps.googleusercontent.com}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:3000}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@poolbooking.example.com}
+      SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Platform Admin}
+    ports:
+      - "8000:8000"
+    command: sh -c "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"
+
+volumes:
+  postgres_data:
