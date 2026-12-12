@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Building2, CalendarDays, Users } from 'lucide-react';
 import { adminApi } from '../../api/adminApi';
@@ -8,37 +8,47 @@ import { ErrorState } from '../../components/common/ErrorState';
 import { PageHeader } from '../../components/common/PageHeader';
 import { StatCard } from '../../components/dashboard/StatCard';
 import { DashboardLayout } from '../../layouts/DashboardLayout';
-import { extractErrorMessage } from '../../utils/errorUtils';
+import { extractErrorMessage, isRequestCanceled } from '../../utils/errorUtils';
 import { ADMIN_SIDEBAR_ITEMS } from './adminNav';
 
 export function AdminOverviewPage() {
   const [counts, setCounts] = useState({ users: 0, bookings: 0, activeVenues: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const abortRef = useRef(null);
 
   const loadSummary = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError(null);
     try {
       const [usersRes, bookingsRes, venuesRes] = await Promise.all([
-        adminApi.listUsers({ page: 1, page_size: 1 }),
-        adminApi.listBookings({ page: 1, page_size: 1 }),
-        venueApi.listVenues({ page: 1, page_size: 1 }),
+        adminApi.listUsers({ page: 1, page_size: 1 }, { signal: controller.signal }),
+        adminApi.listBookings({ page: 1, page_size: 1 }, { signal: controller.signal }),
+        venueApi.listVenues({ page: 1, page_size: 1 }, { signal: controller.signal }),
       ]);
+      if (controller.signal.aborted) return;
       setCounts({
         users: usersRes.total ?? 0,
         bookings: bookingsRes.total ?? 0,
         activeVenues: venuesRes.total ?? 0,
       });
     } catch (err) {
+      if (isRequestCanceled(err) || controller.signal.aborted) return;
       setError(extractErrorMessage(err, 'Unable to load admin summary.'));
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     loadSummary();
+    return () => abortRef.current?.abort();
   }, [loadSummary]);
 
   return (

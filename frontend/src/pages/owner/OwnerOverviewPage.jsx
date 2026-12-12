@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Building2, CalendarClock, Disc, IndianRupee, MapPin, PlusCircle } from 'lucide-react';
 import { venueApi } from '../../api/venueApi';
@@ -7,38 +7,54 @@ import { EmptyState } from '../../components/common/EmptyState';
 import { ErrorState } from '../../components/common/ErrorState';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { PageHeader } from '../../components/common/PageHeader';
+import { StatusBadge } from '../../components/common/StatusBadge';
 import { StatCard } from '../../components/dashboard/StatCard';
 import { useAuth } from '../../hooks/useAuth';
 import { DashboardLayout } from '../../layouts/DashboardLayout';
-import { extractErrorMessage } from '../../utils/errorUtils';
+import { extractErrorMessage, isRequestCanceled } from '../../utils/errorUtils';
 import { formatCurrency, formatOperatingTime } from '../../utils/formatters';
 import { getOwnerSidebarItems } from './ownerNav';
 
 export function OwnerOverviewPage() {
   const { user } = useAuth();
   const [myVenues, setMyVenues] = useState([]);
+  const [totalOwned, setTotalOwned] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const abortRef = useRef(null);
 
   const loadOwnerVenues = useCallback(async () => {
     if (!user) return;
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError(null);
     try {
-      const allActive = await venueApi.listAllActiveVenues();
-      const owned = allActive.filter((v) => v.owner_id === user.id);
-      setMyVenues(owned);
+      const data = await venueApi.listMyVenues(
+        { page: 1, page_size: 50 },
+        { signal: controller.signal }
+      );
+      if (controller.signal.aborted) return;
+      setMyVenues(data.items || []);
+      setTotalOwned(data.total ?? (data.items ? data.items.length : 0));
     } catch (err) {
+      if (isRequestCanceled(err) || controller.signal.aborted) return;
       setError(extractErrorMessage(err, 'Unable to load your venues.'));
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, [user]);
 
   useEffect(() => {
     loadOwnerVenues();
+    return () => abortRef.current?.abort();
   }, [loadOwnerVenues]);
 
+  const activeVenues = myVenues.filter((v) => v.is_active);
   const uniqueCities = new Set(myVenues.map((v) => v.city.trim().toLowerCase())).size;
   const averageRate =
     myVenues.length > 0
@@ -67,8 +83,9 @@ export function OwnerOverviewPage() {
 
         <div className="grid gap-4 sm:grid-cols-3">
           <StatCard
-            label="Active Venues Owned"
-            value={loading ? '—' : myVenues.length}
+            label="Venues Owned"
+            value={loading ? '—' : totalOwned}
+            helperText={loading ? null : `${activeVenues.length} active shown`}
             icon={Building2}
           />
           <StatCard
@@ -85,7 +102,7 @@ export function OwnerOverviewPage() {
 
         <section className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold text-white">Your Active Venues</h2>
+            <h2 className="text-lg font-semibold text-white">Your Venues</h2>
             <Link
               to="/owner/venues"
               className="text-sm font-medium text-felt-400 hover:text-felt-300"
@@ -118,7 +135,10 @@ export function OwnerOverviewPage() {
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2">
-                      <h3 className="text-base font-semibold text-white">{venue.name}</h3>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-base font-semibold text-white">{venue.name}</h3>
+                        <StatusBadge status={venue.is_active ? 'active' : 'inactive'} />
+                      </div>
                       <span className="rounded-full border border-navy-700 bg-navy-850 px-2.5 py-0.5 text-xs text-slate-300">
                         {venue.city}
                       </span>

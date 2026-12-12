@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, CalendarClock, X } from 'lucide-react';
 import { venueApi } from '../../api/venueApi';
@@ -12,7 +12,7 @@ import { PageHeader } from '../../components/common/PageHeader';
 import { Pagination } from '../../components/common/Pagination';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { DashboardLayout } from '../../layouts/DashboardLayout';
-import { extractErrorMessage } from '../../utils/errorUtils';
+import { extractErrorMessage, isRequestCanceled } from '../../utils/errorUtils';
 import {
   formatBookingDate,
   formatCurrency,
@@ -38,39 +38,53 @@ export function OwnerVenueBookingsPage() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const bookingsAbortRef = useRef(null);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     venueApi
-      .getVenueDetail(venueId)
+      .getMyVenueDetail(venueId, { signal: controller.signal })
       .then((v) => {
-        if (active) setVenueName(v.name);
+        if (!controller.signal.aborted) setVenueName(v.name);
       })
       .catch(() => {});
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [venueId]);
 
   const loadBookings = useCallback(async () => {
+    bookingsAbortRef.current?.abort();
+    const controller = new AbortController();
+    bookingsAbortRef.current = controller;
+
     setLoading(true);
     setError(null);
     try {
-      const data = await venueApi.getVenueBookings(venueId, {
-        date: dateFilter || undefined,
-        page,
-        page_size: PAGE_SIZE,
-      });
+      const data = await venueApi.getVenueBookings(
+        venueId,
+        {
+          date: dateFilter || undefined,
+          page,
+          page_size: PAGE_SIZE,
+        },
+        { signal: controller.signal }
+      );
+      if (controller.signal.aborted) return;
       setBookingsData(data);
     } catch (err) {
+      if (isRequestCanceled(err) || controller.signal.aborted) return;
       setError(extractErrorMessage(err, 'Unable to load venue bookings.'));
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, [venueId, dateFilter, page]);
 
   useEffect(() => {
     loadBookings();
+    return () => bookingsAbortRef.current?.abort();
   }, [loadBookings]);
 
   const columns = [

@@ -142,11 +142,11 @@ def list_my_bookings(db: Session, current_user: User) -> list[BookingResponse]:
 
 
 def cancel_booking(db: Session, current_user: User, booking_id: int) -> BookingResponse:
-    """Soft-cancel a confirmed booking at least one hour before start time."""
+    """Soft-cancel a confirmed booking at least one hour before start time (concurrency-safe)."""
     booking = db.scalar(
         select(Booking)
-        .options(joinedload(Booking.table).joinedload(PoolTable.venue))
         .where(Booking.id == booking_id)
+        .with_for_update()
     )
     if booking is None:
         raise NotFoundError("Booking not found")
@@ -167,8 +167,14 @@ def cancel_booking(db: Session, current_user: User, booking_id: int) -> BookingR
     booking.status = BookingStatus.CANCELLED
     booking.cancelled_at = current_utc
     db.commit()
-    db.refresh(booking)
-    return _to_booking_response(booking)
+
+    loaded = db.scalar(
+        select(Booking)
+        .options(joinedload(Booking.table).joinedload(PoolTable.venue))
+        .where(Booking.id == booking.id)
+    )
+    assert loaded is not None
+    return _to_booking_response(loaded)
 
 
 def list_venue_bookings(

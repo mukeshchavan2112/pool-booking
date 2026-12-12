@@ -6,8 +6,8 @@ export const bookingApi = {
     return data;
   },
 
-  async getMyBookings() {
-    const { data } = await apiClient.get('/bookings/me');
+  async getMyBookings({ signal } = {}) {
+    const { data } = await apiClient.get('/bookings/me', { signal });
     return data;
   },
 

@@ -12,14 +12,18 @@ export function getOwnerSidebarItems(venueId = null) {
     { to: '/owner/venues', label: 'My Venues', icon: Building2, end: true },
     { to: '/owner/venues/new', label: 'Add Venue', icon: PlusCircle },
     {
-      to: venueId ? `/owner/venues/${venueId}/tables` : '/owner/venues',
+      to: venueId ? `/owner/venues/${venueId}/tables` : null,
       label: 'Manage Tables',
       icon: Disc,
+      disabled: !venueId,
+      hint: 'Select a venue from My Venues to manage tables',
     },
     {
-      to: venueId ? `/owner/venues/${venueId}/bookings` : '/owner/venues',
+      to: venueId ? `/owner/venues/${venueId}/bookings` : null,
       label: 'Venue Bookings',
       icon: CalendarClock,
+      disabled: !venueId,
+      hint: 'Select a venue from My Venues to view bookings',
     },
   ];
 }

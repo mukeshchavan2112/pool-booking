@@ -8,7 +8,7 @@ from sqlalchemy import engine_from_config, pool
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.core.config import get_settings  # noqa: E402
+from app.core.config import get_settings, normalize_postgresql_url  # noqa: E402
 from app.db.base import Base  # noqa: E402
 import app.db.models  # noqa: F401, E402
 
@@ -21,7 +21,8 @@ target_metadata = Base.metadata
 
 
 def get_database_url() -> str:
-    return os.environ.get("DATABASE_URL") or get_settings().DATABASE_URL
+    raw_url = os.environ.get("DATABASE_URL") or get_settings().DATABASE_URL
+    return normalize_postgresql_url(raw_url)
 
 
 def run_migrations_offline() -> None:

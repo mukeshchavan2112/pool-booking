@@ -6,7 +6,7 @@ from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token as google_id_token
 from jose import JWTError, jwt
 
-from app.core.config import get_settings
+from app.core.config import get_settings, is_placeholder_google_client_id
 from app.core.exceptions import UnauthorizedError
 from app.utils.datetime_utils import now_utc
 
@@ -33,7 +33,7 @@ def is_pending_google_sub(google_sub: str) -> bool:
 def verify_google_id_token(token: str) -> dict[str, Any]:
     """Verify a Google ID token against GOOGLE_CLIENT_ID and return claims."""
     settings = get_settings()
-    if not settings.GOOGLE_CLIENT_ID:
+    if is_placeholder_google_client_id(settings.GOOGLE_CLIENT_ID):
         raise UnauthorizedError("Google authentication is not configured")
 
     try:

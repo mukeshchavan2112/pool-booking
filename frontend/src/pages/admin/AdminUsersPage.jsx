@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Users, UserX } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { adminApi } from '../../api/adminApi';
@@ -13,7 +13,7 @@ import { Pagination } from '../../components/common/Pagination';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { useAuth } from '../../hooks/useAuth';
 import { DashboardLayout } from '../../layouts/DashboardLayout';
-import { extractErrorMessage } from '../../utils/errorUtils';
+import { extractErrorMessage, isRequestCanceled } from '../../utils/errorUtils';
 import { formatBookingDate } from '../../utils/formatters';
 import { ADMIN_SIDEBAR_ITEMS } from './adminNav';
 
@@ -33,22 +33,35 @@ export function AdminUsersPage() {
 
   const [userToDeactivate, setUserToDeactivate] = useState(null);
   const [deactivating, setDeactivating] = useState(false);
+  const abortRef = useRef(null);
 
   const loadUsers = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError(null);
     try {
-      const data = await adminApi.listUsers({ page, page_size: PAGE_SIZE });
+      const data = await adminApi.listUsers(
+        { page, page_size: PAGE_SIZE },
+        { signal: controller.signal }
+      );
+      if (controller.signal.aborted) return;
       setUsersData(data);
     } catch (err) {
+      if (isRequestCanceled(err) || controller.signal.aborted) return;
       setError(extractErrorMessage(err, 'Unable to load users.'));
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, [page]);
 
   useEffect(() => {
     loadUsers();
+    return () => abortRef.current?.abort();
   }, [loadUsers]);
 
   const handleConfirmDeactivate = async () => {

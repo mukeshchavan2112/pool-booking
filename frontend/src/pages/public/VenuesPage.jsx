@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { MapPin, Search, X } from 'lucide-react';
 import { venueApi } from '../../api/venueApi';
 import { Button } from '../../components/common/Button';
@@ -10,7 +10,7 @@ import { Pagination } from '../../components/common/Pagination';
 import { SkeletonList } from '../../components/common/SkeletonLoader';
 import { VenueCard } from '../../components/venues/VenueCard';
 import { PublicLayout } from '../../layouts/PublicLayout';
-import { extractErrorMessage } from '../../utils/errorUtils';
+import { extractErrorMessage, isRequestCanceled } from '../../utils/errorUtils';
 
 const PAGE_SIZE = 9;
 
@@ -28,27 +28,40 @@ export function VenuesPage() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const abortRef = useRef(null);
 
   const fetchVenues = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError(null);
     try {
-      const data = await venueApi.listVenues({
-        q: filters.q,
-        city: filters.city,
-        page,
-        page_size: PAGE_SIZE,
-      });
+      const data = await venueApi.listVenues(
+        {
+          q: filters.q,
+          city: filters.city,
+          page,
+          page_size: PAGE_SIZE,
+        },
+        { signal: controller.signal }
+      );
+      if (controller.signal.aborted) return;
       setVenuesData(data);
     } catch (err) {
+      if (isRequestCanceled(err) || controller.signal.aborted) return;
       setError(extractErrorMessage(err, 'Failed to load venues.'));
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, [filters, page]);
 
   useEffect(() => {
     fetchVenues();
+    return () => abortRef.current?.abort();
   }, [fetchVenues]);
 
   const handleApplyFilters = (event) => {

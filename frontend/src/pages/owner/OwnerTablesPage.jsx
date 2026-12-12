@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Disc, Plus } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -14,7 +14,7 @@ import { PageHeader } from '../../components/common/PageHeader';
 import { Select } from '../../components/common/Select';
 import { TableCard } from '../../components/venues/TableCard';
 import { DashboardLayout } from '../../layouts/DashboardLayout';
-import { extractErrorMessage } from '../../utils/errorUtils';
+import { extractErrorMessage, isRequestCanceled } from '../../utils/errorUtils';
 import { GAME_TYPE_OPTIONS } from '../../utils/formatters';
 import { getOwnerSidebarItems } from './ownerNav';
 
@@ -32,22 +32,32 @@ export function OwnerTablesPage() {
 
   const [tableToDeactivate, setTableToDeactivate] = useState(null);
   const [deactivating, setDeactivating] = useState(false);
+  const abortRef = useRef(null);
 
   const loadVenue = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError(null);
     try {
-      const data = await venueApi.getVenueDetail(venueId);
+      const data = await venueApi.getMyVenueDetail(venueId, { signal: controller.signal });
+      if (controller.signal.aborted) return;
       setVenue(data);
     } catch (err) {
+      if (isRequestCanceled(err) || controller.signal.aborted) return;
       setError(extractErrorMessage(err, 'Unable to load venue tables.'));
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, [venueId]);
 
   useEffect(() => {
     loadVenue();
+    return () => abortRef.current?.abort();
   }, [loadVenue]);
 
   const handleAddTable = async (event) => {
@@ -124,6 +134,15 @@ export function OwnerTablesPage() {
               >
                 <h2 className="text-base font-semibold text-white">Add Pool Table</h2>
 
+                {venue && !venue.is_active && (
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-amber-500/40 bg-amber-950/30 p-3 text-xs text-amber-200"
+                  >
+                    This venue is currently inactive. New tables cannot be added to an inactive venue.
+                  </div>
+                )}
+
                 {formError && (
                   <div
                     role="alert"
@@ -149,7 +168,12 @@ export function OwnerTablesPage() {
                   onChange={(e) => setGameType(e.target.value)}
                 />
 
-                <Button type="submit" loading={adding} className="w-full">
+                <Button
+                  type="submit"
+                  loading={adding}
+                  disabled={Boolean(venue && !venue.is_active)}
+                  className="w-full"
+                >
                   <Plus className="h-4 w-4" aria-hidden="true" />
                   Add Table
                 </Button>

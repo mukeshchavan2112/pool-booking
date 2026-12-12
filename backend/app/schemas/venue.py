@@ -99,6 +99,9 @@ class VenueUpdate(BaseModel):
 
     @model_validator(mode="after")
     def validate_time_range(self) -> "VenueUpdate":
+        for field_name in self.model_fields_set:
+            if getattr(self, field_name) is None:
+                raise ValueError(f"{field_name} cannot be null")
         if self.open_time is not None and self.close_time is not None:
             if self.open_time >= self.close_time:
                 raise ValueError("open_time must be earlier than close_time (no overnight hours)")

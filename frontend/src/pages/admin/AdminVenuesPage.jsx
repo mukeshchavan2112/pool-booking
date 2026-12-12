@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Building2, Search, ShieldOff, X } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { adminApi } from '../../api/adminApi';
@@ -14,7 +14,7 @@ import { PageHeader } from '../../components/common/PageHeader';
 import { Pagination } from '../../components/common/Pagination';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { DashboardLayout } from '../../layouts/DashboardLayout';
-import { extractErrorMessage } from '../../utils/errorUtils';
+import { extractErrorMessage, isRequestCanceled } from '../../utils/errorUtils';
 import { formatCurrency, formatOperatingTime } from '../../utils/formatters';
 import { ADMIN_SIDEBAR_ITEMS } from './adminNav';
 
@@ -37,27 +37,40 @@ export function AdminVenuesPage() {
 
   const [venueToDeactivate, setVenueToDeactivate] = useState(null);
   const [deactivating, setDeactivating] = useState(false);
+  const abortRef = useRef(null);
 
   const loadVenues = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError(null);
     try {
-      const data = await venueApi.listVenues({
-        q: filters.q,
-        city: filters.city,
-        page,
-        page_size: PAGE_SIZE,
-      });
+      const data = await venueApi.listVenues(
+        {
+          q: filters.q,
+          city: filters.city,
+          page,
+          page_size: PAGE_SIZE,
+        },
+        { signal: controller.signal }
+      );
+      if (controller.signal.aborted) return;
       setVenuesData(data);
     } catch (err) {
+      if (isRequestCanceled(err) || controller.signal.aborted) return;
       setError(extractErrorMessage(err, 'Unable to load active venues.'));
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, [filters, page]);
 
   useEffect(() => {
     loadVenues();
+    return () => abortRef.current?.abort();
   }, [loadVenues]);
 
   const handleApplyFilters = (event) => {

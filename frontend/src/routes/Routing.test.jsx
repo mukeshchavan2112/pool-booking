@@ -12,7 +12,7 @@ vi.mock('../api/bookingApi', () => ({
 vi.mock('../api/venueApi', () => ({
   venueApi: {
     listVenues: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, page_size: 10 }),
-    listAllActiveVenues: vi.fn().mockResolvedValue([]),
+    listMyVenues: vi.fn().mockResolvedValue({ items: [], total: 0, page: 1, page_size: 50 }),
   },
 }));
 vi.mock('../api/adminApi', () => ({

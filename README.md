@@ -59,8 +59,9 @@ WHERE status = 'confirmed';
 - **Session loading (`get_current_user`):** Reads `Authorization: Bearer <token>` (never query params), validates signature/expiration, and loads the user from PostgreSQL on every request so deactivation or role changes apply immediately.
 - **Roles (`require_role`):**
   - `player`: discover venues, check availability, book/view/cancel own bookings, upgrade to `owner` via `POST /api/me/become-owner`.
-  - `owner`: player capabilities plus create/update own venues, add/soft-deactivate tables, view own venue bookings.
-  - `admin`: list users/bookings, soft-deactivate venues and users (also deactivating a deactivated owner's active venues in the same transaction), and bypass ownership checks on venue management. Ordinary booking cancellation remains strictly restricted to the booking owner.
+  - `owner`: player capabilities plus create/update own venues, view own active and inactive venues (`GET /api/venues/me`), add/soft-deactivate tables, view own venue bookings.
+  - `admin`: list users/bookings, soft-deactivate venues and users (also deactivating a deactivated owner's active venues in the same transaction), and bypass ownership checks on venue management. Admins are also permitted to create personal bookings on `POST /api/bookings` so they can use the unified booking UI; ordinary booking cancellation (`DELETE /api/bookings/{id}`) remains strictly restricted to the booking owner.
+- **Production Guard:** When `ENVIRONMENT=production`, startup validation rejects default/short (`< 32` chars) `JWT_SECRET` values and wildcard `CORS_ORIGINS="*"`.
 
 ## Booking Validation & Cancellation Rules
 
@@ -80,7 +81,7 @@ Interactive Swagger docs: `http://localhost:8000/docs`
 
 - **Health:** `GET /api/health` (checks PostgreSQL `SELECT 1`)
 - **Auth & Profile:** `POST /api/auth/google`, `GET /api/me`, `POST /api/me/become-owner`
-- **Venues & Tables:** `GET /api/venues`, `GET /api/venues/{venue_id}`, `POST /api/venues`, `PATCH /api/venues/{venue_id}`, `POST /api/venues/{venue_id}/tables`, `DELETE /api/tables/{table_id}`
+- **Venues & Tables:** `GET /api/venues`, `GET /api/venues/me`, `GET /api/venues/me/{venue_id}`, `GET /api/venues/{venue_id}`, `POST /api/venues`, `PATCH /api/venues/{venue_id}`, `POST /api/venues/{venue_id}/tables`, `DELETE /api/tables/{table_id}`
 - **Availability:** `GET /api/tables/{table_id}/availability?date=YYYY-MM-DD`
 - **Bookings:** `POST /api/bookings`, `GET /api/bookings/me`, `DELETE /api/bookings/{booking_id}`, `GET /api/venues/{venue_id}/bookings`
 - **Admin:** `GET /api/admin/users`, `GET /api/admin/bookings`, `PATCH /api/admin/venues/{venue_id}/deactivate`, `PATCH /api/admin/users/{user_id}/deactivate`
@@ -91,6 +92,7 @@ Copy `.env.example` to `.env` and fill in values:
 
 | Variable | Description |
 |---|---|
+| `ENVIRONMENT` | Runtime mode (`development` or `production`; enforces strong `JWT_SECRET` in production) |
 | `DATABASE_URL` | SQLAlchemy psycopg3 PostgreSQL URL (Docker uses host `postgres`) |
 | `TEST_DATABASE_URL` | Separate PostgreSQL URL for `pytest` |
 | `JWT_SECRET` | Secret key for signing JWTs |
@@ -213,3 +215,74 @@ npm test
 # Build production bundle (dist/)
 npm run build
 ```
+
+---
+
+## Part 3 — Production Deployment Guide (Neon + Render + Vercel)
+
+### 1. Neon PostgreSQL Database Setup
+
+1. Create a PostgreSQL 15+ project in [Neon](https://neon.tech) and create a dedicated production database (keep automated test databases separate).
+2. Copy the **Pooled** or **Direct** connection string (`postgresql://...?sslmode=require`).
+3. The backend (`backend/app/core/config.py`) and Alembic (`backend/alembic/env.py`) automatically normalize `postgres://` and `postgresql://` URLs to `postgresql+psycopg://` while preserving `?sslmode=require` and credentials.
+
+### 2. Render Backend Deployment
+
+1. Create a **Web Service** in [Render](https://render.com) pointing to this repository using Docker:
+   - **Dockerfile Path:** `backend/Dockerfile`
+   - **Docker Build Context Directory:** `backend`
+2. The container runs `alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}` cleanly binding Render's dynamic `PORT` (defaulting to `8000` locally).
+3. Configure the Render Health Check Path as `/api/health`.
+
+### 3. Vercel Frontend Deployment
+
+1. Import the repository into [Vercel](https://vercel.com) with:
+   - **Root Directory:** `frontend`
+   - **Framework Preset:** `Vite`
+   - **Build Command:** `npm run build`
+   - **Output Directory:** `dist`
+2. [`frontend/vercel.json`](frontend/vercel.json) rewrites all application routes (`/venues/:id`, `/dashboard`, `/owner`, `/admin`, etc.) to `/index.html` while allowing static `/assets/*` files to resolve directly.
+3. Production builds enforce `VITE_API_URL` at build time and fail immediately if `VITE_API_URL` is missing, malformed, or points to `localhost`/`127.0.0.1`.
+
+### 4. Google OAuth Authorized JavaScript Origins
+
+1. In Google Cloud Console -> **APIs & Services -> Credentials**, edit your OAuth 2.0 Web Client ID.
+2. Add both local development (`http://localhost:5173`) and your deployed Vercel origin (`https://your-app.vercel.app`) under **Authorized JavaScript origins**.
+3. Set the **exact same** Client ID in Render (`GOOGLE_CLIENT_ID`) and Vercel (`VITE_GOOGLE_CLIENT_ID`). No Google Client Secret is required because authentication uses Google Identity Services ID tokens.
+
+### 5. Required Production Environment Variables
+
+**Render (Backend):**
+- `ENVIRONMENT=production` (rejects unrecognized environment names, insecure defaults, placeholders, and missing prod config)
+- `DATABASE_URL=<neon-postgresql-connection-string-with-sslmode=require>`
+- `JWT_SECRET=<cryptographically-random-secret-at-least-32-chars>`
+- `JWT_EXPIRE_MINUTES=1440`
+- `GOOGLE_CLIENT_ID=<your-real-google-client-id.apps.googleusercontent.com>`
+- `CORS_ORIGINS=https://your-app.vercel.app`
+- `SEED_ADMIN_EMAIL=<your-real-google-admin-email>`
+- `SEED_ADMIN_NAME=Platform Admin`
+
+**Vercel (Frontend):**
+- `VITE_API_URL=https://your-backend.onrender.com/api`
+- `VITE_GOOGLE_CLIENT_ID=<same-google-client-id.apps.googleusercontent.com>`
+
+### 6. CORS Configuration
+
+- Set `CORS_ORIGINS` on Render to the exact comma-separated HTTPS origin(s) of your Vercel frontend (for example, `https://cueslot.vercel.app`).
+- Wildcard `*` is rejected by backend startup configuration because credentialed requests (`allow_credentials=True`) require explicit origins.
+
+### 7. Alembic Migrations and Initial Admin Seeding
+
+1. `backend/Dockerfile` automatically executes `alembic upgrade head` on container startup.
+2. Run initial idempotent seeding once from a Render shell or one-off job:
+   ```bash
+   python scripts/seed.py
+   ```
+   Sign in on the frontend using the Google account matching `SEED_ADMIN_EMAIL` to safely link the admin account without modifying its `admin` role.
+
+### 8. Post-Deployment Smoke Tests
+
+1. **Health & DB Probe:** `GET https://your-backend.onrender.com/api/health` returns `{"status":"ok","database":"ok"}`.
+2. **Venue Discovery & CORS:** Open `https://your-app.vercel.app/venues` and verify seeded venues load with zero browser CORS errors.
+3. **SPA Direct Routing:** Refresh `https://your-app.vercel.app/venues/1` directly in the browser and verify `vercel.json` serves the venue details page (`200`) rather than a Vercel `404`.
+4. **Google Auth & Booking Integrity:** Sign in with Google, book an available hour slot, confirm duplicate slot booking fails gracefully (`409`), and verify booking cancellation works cleanly before the 1-hour cutoff.

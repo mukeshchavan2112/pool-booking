@@ -1,17 +1,18 @@
 import { apiClient } from './axios';
 
 export const adminApi = {
-  async listUsers({ page = 1, page_size = 10 } = {}) {
+  async listUsers({ page = 1, page_size = 10 } = {}, { signal } = {}) {
     const { data } = await apiClient.get('/admin/users', {
       params: { page, page_size },
+      signal,
     });
     return data;
   },
 
-  async listBookings({ date, page = 1, page_size = 10 } = {}) {
+  async listBookings({ date, page = 1, page_size = 10 } = {}, { signal } = {}) {
     const params = { page, page_size };
     if (date) params.date = date;
-    const { data } = await apiClient.get('/admin/bookings', { params });
+    const { data } = await apiClient.get('/admin/bookings', { params, signal });
     return data;
   },
 

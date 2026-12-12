@@ -28,6 +28,36 @@ def list_venues(
     return venue_service.list_venues(db, city=city, q=q, page=page, page_size=page_size)
 
 
+@router.get("/me", response_model=PaginatedResponse[VenueResponse])
+def list_my_venues(
+    page: int = Query(default=1, ge=1),
+    page_size: int = Query(default=10, ge=1, le=50),
+    current_user: User = Depends(require_role(UserRole.OWNER, UserRole.ADMIN)),
+    db: Session = Depends(get_db),
+) -> PaginatedResponse[VenueResponse]:
+    """List venues (active and inactive) owned by the authenticated owner or admin."""
+    return venue_service.list_my_venues(
+        db,
+        current_user=current_user,
+        page=page,
+        page_size=page_size,
+    )
+
+
+@router.get("/me/{venue_id}", response_model=VenueDetailResponse)
+def get_my_venue_detail(
+    venue_id: int,
+    current_user: User = Depends(require_role(UserRole.OWNER, UserRole.ADMIN)),
+    db: Session = Depends(get_db),
+) -> VenueDetailResponse:
+    """Retrieve an owned venue (active or inactive) for owner/admin management."""
+    return venue_service.get_my_venue_detail(
+        db,
+        current_user=current_user,
+        venue_id=venue_id,
+    )
+
+
 @router.get("/{venue_id}", response_model=VenueDetailResponse)
 def get_venue_detail(
     venue_id: int,

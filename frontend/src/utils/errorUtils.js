@@ -1,3 +1,13 @@
+import axios from 'axios';
+
+export function isRequestCanceled(error) {
+  return (
+    axios.isCancel(error) ||
+    error?.code === 'ERR_CANCELED' ||
+    error?.name === 'CanceledError'
+  );
+}
+
 export function extractErrorMessage(
   error,
   fallback = 'Something went wrong. Please try again.'

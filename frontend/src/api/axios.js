@@ -1,8 +1,10 @@
 import axios from 'axios';
+import { resolveApiBaseUrl } from '../utils/env';
 import { extractErrorMessage } from '../utils/errorUtils';
 
-export const API_BASE_URL =
-  import.meta.env.VITE_API_URL || 'http://localhost:8000/api';
+export const API_BASE_URL = resolveApiBaseUrl(import.meta.env.VITE_API_URL, {
+  isProd: import.meta.env.PROD,
+});
 
 export const TOKEN_STORAGE_KEY = 'pool_booking_jwt';
 

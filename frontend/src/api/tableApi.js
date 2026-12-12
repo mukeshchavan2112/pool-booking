@@ -1,9 +1,10 @@
 import { apiClient } from './axios';
 
 export const tableApi = {
-  async getTableAvailability(tableId, date) {
+  async getTableAvailability(tableId, date, { signal } = {}) {
     const { data } = await apiClient.get(`/tables/${tableId}/availability`, {
       params: { date },
+      signal,
     });
     return data;
   },

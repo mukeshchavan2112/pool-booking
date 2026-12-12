@@ -12,9 +12,43 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import Session, sessionmaker
 
-DEFAULT_TEST_DB_URL = "postgresql+psycopg://pool_user:pool_password@localhost:5432/pool_booking_test"
+from app.core.config import normalize_postgresql_url
 
-TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", DEFAULT_TEST_DB_URL)
+DEFAULT_TEST_DB_URL = "postgresql+psycopg://pool_user:pool_password@localhost:5432/pool_booking_test"
+FORBIDDEN_DB_NAMES = {"", "pool_booking", "postgres", "template0", "template1"}
+
+
+def assert_safe_test_database(db_url: str) -> None:
+    """Refuse destructive test setup/teardown unless targeting an explicit test database."""
+    if not db_url:
+        raise RuntimeError("TEST_DATABASE_URL must be configured")
+
+    parsed = make_url(db_url)
+    if not parsed.drivername.startswith("postgresql"):
+        raise RuntimeError(f"Unsafe test driver '{parsed.drivername}': PostgreSQL is required")
+
+    db_name = (parsed.database or "").strip().lower()
+    if db_name in FORBIDDEN_DB_NAMES or "prod" in db_name:
+        raise RuntimeError(
+            f"Refusing to run destructive tests against non-test database '{parsed.database}'"
+        )
+
+    is_explicit_test_name = (
+        db_name == "pool_booking_test"
+        or db_name.endswith("_test")
+        or db_name.startswith("test_")
+    )
+    if not is_explicit_test_name:
+        raise RuntimeError(
+            f"Refusing to run destructive tests against unrecognized database '{parsed.database}'. "
+            "Test database name must be 'pool_booking_test', start with 'test_', or end with '_test'."
+        )
+
+
+TEST_DATABASE_URL = normalize_postgresql_url(
+    os.environ.get("TEST_DATABASE_URL", DEFAULT_TEST_DB_URL)
+)
+assert_safe_test_database(TEST_DATABASE_URL)
 os.environ["DATABASE_URL"] = TEST_DATABASE_URL
 os.environ.setdefault("GOOGLE_CLIENT_ID", "test-google-client-id.apps.googleusercontent.com")
 os.environ.setdefault("JWT_SECRET", "test-jwt-secret-key-for-automated-tests-only")
@@ -56,6 +90,9 @@ def _ensure_test_database_exists(db_url: str) -> None:
 
 @pytest.fixture(scope="session")
 def test_engine() -> Generator[Engine, None, None]:
+    assert_safe_test_database(TEST_DATABASE_URL)
+    if os.environ.get("DATABASE_URL") != TEST_DATABASE_URL:
+        raise RuntimeError("DATABASE_URL does not match TEST_DATABASE_URL")
     _ensure_test_database_exists(TEST_DATABASE_URL)
 
     backend_dir = Path(__file__).resolve().parents[1]
@@ -84,13 +121,20 @@ def session_factory(test_engine: Engine) -> sessionmaker[Session]:
 
 
 @pytest.fixture(autouse=True)
-def clean_database(test_engine: Engine) -> Generator[None, None, None]:
-    with test_engine.begin() as conn:
+def clean_database(request: pytest.FixtureRequest) -> Generator[None, None, None]:
+    if "no_db" in request.keywords:
+        yield
+        return
+
+    engine: Engine = request.getfixturevalue("test_engine")
+    assert_safe_test_database(str(engine.url))
+    with engine.begin() as conn:
         conn.execute(
             text("TRUNCATE TABLE bookings, pool_tables, venues, users RESTART IDENTITY CASCADE")
         )
     yield
-    with test_engine.begin() as conn:
+    assert_safe_test_database(str(engine.url))
+    with engine.begin() as conn:
         conn.execute(
             text("TRUNCATE TABLE bookings, pool_tables, venues, users RESTART IDENTITY CASCADE")
         )

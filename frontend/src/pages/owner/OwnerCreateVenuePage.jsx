@@ -38,8 +38,8 @@ export function OwnerCreateVenuePage() {
       return 'Opening time must be earlier than closing time (overnight hours are not supported).';
     }
     const price = Number.parseFloat(form.price_per_hour);
-    if (Number.isNaN(price) || price <= 0) {
-      return 'Price per hour must be greater than zero.';
+    if (Number.isNaN(price) || price <= 0 || price > 999999.99) {
+      return 'Price per hour must be between 0.01 and 999999.99.';
     }
     return null;
   };
@@ -135,7 +135,8 @@ export function OwnerCreateVenuePage() {
               label="Price per Hour (INR)"
               type="number"
               step="0.01"
-              min="1"
+              min="0.01"
+              max="999999.99"
               placeholder="500.00"
               value={form.price_per_hour}
               onChange={handleChange('price_per_hour')}

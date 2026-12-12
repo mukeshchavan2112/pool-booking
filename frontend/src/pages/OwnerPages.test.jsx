@@ -11,7 +11,7 @@ import { makeAuthValue, renderWithProviders } from '../test/testUtils';
 vi.mock('../api/venueApi', () => ({
   venueApi: {
     createVenue: vi.fn(),
-    getVenueDetail: vi.fn(),
+    getMyVenueDetail: vi.fn(),
     addPoolTable: vi.fn(),
   },
 }));
@@ -31,9 +31,10 @@ describe('Owner Venue Creation & Table Management', () => {
   it('submits create venue form without owner_id', async () => {
     const user = userEvent.setup();
     venueApi.createVenue.mockResolvedValue({ id: 7, name: 'Cue Club' });
-    venueApi.getVenueDetail.mockResolvedValue({
+    venueApi.getMyVenueDetail.mockResolvedValue({
       id: 7,
       name: 'Cue Club',
+      is_active: true,
       tables: [],
     });
 
@@ -67,15 +68,17 @@ describe('Owner Venue Creation & Table Management', () => {
 
   it('allows owner to add and soft-deactivate pool tables', async () => {
     const user = userEvent.setup();
-    venueApi.getVenueDetail
+    venueApi.getMyVenueDetail
       .mockResolvedValueOnce({
         id: 7,
         name: 'Cue Club',
+        is_active: true,
         tables: [{ id: 11, venue_id: 7, label: 'Table 1', game_type: '8-ball', is_active: true }],
       })
       .mockResolvedValueOnce({
         id: 7,
         name: 'Cue Club',
+        is_active: true,
         tables: [
           { id: 11, venue_id: 7, label: 'Table 1', game_type: '8-ball', is_active: true },
           { id: 12, venue_id: 7, label: 'Snooker VIP', game_type: 'snooker', is_active: true },
@@ -84,6 +87,7 @@ describe('Owner Venue Creation & Table Management', () => {
       .mockResolvedValueOnce({
         id: 7,
         name: 'Cue Club',
+        is_active: true,
         tables: [{ id: 12, venue_id: 7, label: 'Snooker VIP', game_type: 'snooker', is_active: true }],
       });
     venueApi.addPoolTable.mockResolvedValue({

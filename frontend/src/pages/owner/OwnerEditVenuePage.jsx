@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, CalendarClock, Disc } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -10,7 +10,7 @@ import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { PageHeader } from '../../components/common/PageHeader';
 import { Select } from '../../components/common/Select';
 import { DashboardLayout } from '../../layouts/DashboardLayout';
-import { extractErrorMessage } from '../../utils/errorUtils';
+import { extractErrorMessage, isRequestCanceled } from '../../utils/errorUtils';
 import { WHOLE_HOUR_OPTIONS } from '../../utils/formatters';
 import { getOwnerSidebarItems } from './ownerNav';
 
@@ -29,12 +29,18 @@ export function OwnerEditVenuePage() {
   const [loadError, setLoadError] = useState(null);
   const [formError, setFormError] = useState(null);
   const [saving, setSaving] = useState(false);
+  const abortRef = useRef(null);
 
   const loadVenue = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setLoadError(null);
     try {
-      const venue = await venueApi.getVenueDetail(venueId);
+      const venue = await venueApi.getMyVenueDetail(venueId, { signal: controller.signal });
+      if (controller.signal.aborted) return;
       setForm({
         name: venue.name || '',
         address: venue.address || '',
@@ -44,14 +50,18 @@ export function OwnerEditVenuePage() {
         price_per_hour: String(venue.price_per_hour ?? ''),
       });
     } catch (err) {
+      if (isRequestCanceled(err) || controller.signal.aborted) return;
       setLoadError(extractErrorMessage(err, 'Failed to load venue details.'));
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, [venueId]);
 
   useEffect(() => {
     loadVenue();
+    return () => abortRef.current?.abort();
   }, [loadVenue]);
 
   const handleChange = (field) => (event) => {
@@ -69,8 +79,8 @@ export function OwnerEditVenuePage() {
       return;
     }
     const price = Number.parseFloat(form.price_per_hour);
-    if (Number.isNaN(price) || price <= 0) {
-      setFormError('Price per hour must be greater than zero.');
+    if (Number.isNaN(price) || price <= 0 || price > 999999.99) {
+      setFormError('Price per hour must be between 0.01 and 999999.99.');
       return;
     }
 
@@ -177,7 +187,8 @@ export function OwnerEditVenuePage() {
                 label="Price per Hour (INR)"
                 type="number"
                 step="0.01"
-                min="1"
+                min="0.01"
+                max="999999.99"
                 value={form.price_per_hour}
                 onChange={handleChange('price_per_hour')}
                 required

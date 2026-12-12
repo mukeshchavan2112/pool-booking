@@ -6,15 +6,12 @@ import toast from 'react-hot-toast';
 import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { useAuth } from '../../hooks/useAuth';
 import { PublicLayout } from '../../layouts/PublicLayout';
+import { resolveGoogleClientId } from '../../utils/env';
 import { extractErrorMessage } from '../../utils/errorUtils';
 
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || '';
-const HAS_GOOGLE_CLIENT_ID =
-  Boolean(GOOGLE_CLIENT_ID) &&
-  GOOGLE_CLIENT_ID !== 'your_google_client_id' &&
-  !GOOGLE_CLIENT_ID.startsWith('your-google-oauth-client-id');
-
 export function LoginPage() {
+  const googleClientId = resolveGoogleClientId(import.meta.env.VITE_GOOGLE_CLIENT_ID);
+  const hasGoogleClientId = Boolean(googleClientId);
   const { isAuthenticated, isLoading, user, login } = useAuth();
   const [submitting, setSubmitting] = useState(false);
   const [authError, setAuthError] = useState(null);
@@ -25,6 +22,11 @@ export function LoginPage() {
     return <LoadingSpinner fullScreen label="Checking authentication..." />;
   }
 
+  const fromLocation = location.state?.from;
+  const redirectFrom = fromLocation?.pathname
+    ? `${fromLocation.pathname}${fromLocation.search || ''}${fromLocation.hash || ''}`
+    : null;
+
   if (isAuthenticated && user) {
     const defaultTarget =
       user.role === 'admin'
@@ -32,7 +34,7 @@ export function LoginPage() {
         : user.role === 'owner'
         ? '/owner'
         : '/dashboard';
-    const target = location.state?.from?.pathname || defaultTarget;
+    const target = redirectFrom || defaultTarget;
     return <Navigate to={target} replace />;
   }
 
@@ -54,7 +56,7 @@ export function LoginPage() {
           : loggedInUser.role === 'owner'
           ? '/owner'
           : '/dashboard';
-      const destination = location.state?.from?.pathname || fallbackPath;
+      const destination = redirectFrom || fallbackPath;
       navigate(destination, { replace: true });
     } catch (error) {
       const message = extractErrorMessage(error, 'Failed to sign in with Google.');
@@ -90,7 +92,7 @@ export function LoginPage() {
           )}
 
           <div className="mt-8 flex flex-col items-center">
-            {HAS_GOOGLE_CLIENT_ID ? (
+            {hasGoogleClientId ? (
               submitting ? (
                 <LoadingSpinner label="Verifying Google session..." />
               ) : (

@@ -55,6 +55,58 @@ def list_venues(
     )
 
 
+def list_my_venues(
+    db: Session,
+    current_user: User,
+    page: int,
+    page_size: int,
+) -> PaginatedResponse[VenueResponse]:
+    """List all venues (active and inactive) owned by the authenticated owner/admin."""
+    conditions = [Venue.owner_id == current_user.id]
+    total = db.scalar(select(func.count(Venue.id)).where(*conditions)) or 0
+    stmt = (
+        select(Venue)
+        .where(*conditions)
+        .order_by(Venue.id.asc())
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    )
+    venues = list(db.scalars(stmt).all())
+
+    return PaginatedResponse[VenueResponse](
+        items=[VenueResponse.model_validate(venue) for venue in venues],
+        total=total,
+        page=page,
+        page_size=page_size,
+    )
+
+
+def get_my_venue_detail(
+    db: Session,
+    current_user: User,
+    venue_id: int,
+) -> VenueDetailResponse:
+    """Return an owned venue (active or inactive) with its active pool tables."""
+    venue = db.scalar(
+        select(Venue)
+        .options(selectinload(Venue.tables))
+        .where(Venue.id == venue_id)
+    )
+    if venue is None:
+        raise NotFoundError("Venue not found")
+
+    check_venue_ownership(venue, current_user)
+
+    active_tables = [
+        PoolTableResponse.model_validate(table)
+        for table in sorted(venue.tables, key=lambda item: item.id)
+        if table.is_active
+    ]
+
+    venue_data = VenueResponse.model_validate(venue).model_dump()
+    return VenueDetailResponse(**venue_data, tables=active_tables)
+
+
 def get_venue_detail(db: Session, venue_id: int) -> VenueDetailResponse:
     """Return an active venue along with its active pool tables."""
     venue = db.scalar(
@@ -144,7 +196,12 @@ def add_pool_table(
         db.commit()
     except IntegrityError as exc:
         db.rollback()
-        raise ConflictError("A table with this label already exists in this venue") from exc
+        orig = getattr(exc, "orig", None)
+        sqlstate = getattr(orig, "sqlstate", None)
+        err_text = str(orig or exc)
+        if sqlstate == "23505" or "uq_pool_tables_venue_label" in err_text:
+            raise ConflictError("A table with this label already exists in this venue") from exc
+        raise
 
     db.refresh(table)
     return table

@@ -1,32 +1,29 @@
 import { apiClient } from './axios';
 
 export const venueApi = {
-  async listVenues({ city, q, page = 1, page_size = 10 } = {}) {
+  async listVenues({ city, q, page = 1, page_size = 10 } = {}, { signal } = {}) {
     const params = { page, page_size };
     if (city && city.trim()) params.city = city.trim();
     if (q && q.trim()) params.q = q.trim();
-    const { data } = await apiClient.get('/venues', { params });
+    const { data } = await apiClient.get('/venues', { params, signal });
     return data;
   },
 
-  async listAllActiveVenues() {
-    const pageSize = 50;
-    let page = 1;
-    let allItems = [];
-    let total = 0;
-
-    do {
-      const res = await venueApi.listVenues({ page, page_size: pageSize });
-      allItems = allItems.concat(res.items || []);
-      total = res.total || 0;
-      page += 1;
-    } while (allItems.length < total && page <= 20);
-
-    return allItems;
+  async listMyVenues({ page = 1, page_size = 10 } = {}, { signal } = {}) {
+    const { data } = await apiClient.get('/venues/me', {
+      params: { page, page_size },
+      signal,
+    });
+    return data;
   },
 
-  async getVenueDetail(venueId) {
-    const { data } = await apiClient.get(`/venues/${venueId}`);
+  async getMyVenueDetail(venueId, { signal } = {}) {
+    const { data } = await apiClient.get(`/venues/me/${venueId}`, { signal });
+    return data;
+  },
+
+  async getVenueDetail(venueId, { signal } = {}) {
+    const { data } = await apiClient.get(`/venues/${venueId}`, { signal });
     return data;
   },
 
@@ -47,10 +44,10 @@ export const venueApi = {
     return data;
   },
 
-  async getVenueBookings(venueId, { date, page = 1, page_size = 10 } = {}) {
+  async getVenueBookings(venueId, { date, page = 1, page_size = 10 } = {}, { signal } = {}) {
     const params = { page, page_size };
     if (date) params.date = date;
-    const { data } = await apiClient.get(`/venues/${venueId}/bookings`, { params });
+    const { data } = await apiClient.get(`/venues/${venueId}/bookings`, { params, signal });
     return data;
   },
 };

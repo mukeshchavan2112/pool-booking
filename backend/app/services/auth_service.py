@@ -1,4 +1,5 @@
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ForbiddenError, UnauthorizedError
@@ -47,8 +48,20 @@ def authenticate_with_google(db: Session, id_token_str: str) -> AuthTokenRespons
                 is_active=True,
             )
             db.add(user)
-            db.commit()
-            db.refresh(user)
+            try:
+                db.commit()
+                db.refresh(user)
+            except IntegrityError as exc:
+                db.rollback()
+                orig = getattr(exc, "orig", None)
+                sqlstate = getattr(orig, "sqlstate", None)
+                if sqlstate != "23505":
+                    raise
+                user = db.scalar(select(User).where(User.google_sub == google_sub))
+                if user is None:
+                    raise UnauthorizedError(
+                        "Email is already associated with a different Google account"
+                    ) from exc
 
     if not user.is_active:
         raise ForbiddenError("User account is inactive")

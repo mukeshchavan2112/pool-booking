@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CalendarDays, Compass } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -12,7 +12,7 @@ import { LoadingSpinner } from '../../components/common/LoadingSpinner';
 import { PageHeader } from '../../components/common/PageHeader';
 import { useAuth } from '../../hooks/useAuth';
 import { DashboardLayout } from '../../layouts/DashboardLayout';
-import { extractErrorMessage } from '../../utils/errorUtils';
+import { extractErrorMessage, isRequestCanceled } from '../../utils/errorUtils';
 import { getPlayerSidebarItems } from './playerNav';
 
 export function MyBookingsPage() {
@@ -23,22 +23,32 @@ export function MyBookingsPage() {
 
   const [bookingToCancel, setBookingToCancel] = useState(null);
   const [cancelling, setCancelling] = useState(false);
+  const abortRef = useRef(null);
 
   const loadBookings = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError(null);
     try {
-      const data = await bookingApi.getMyBookings();
+      const data = await bookingApi.getMyBookings({ signal: controller.signal });
+      if (controller.signal.aborted) return;
       setBookings(Array.isArray(data) ? data : []);
     } catch (err) {
+      if (isRequestCanceled(err) || controller.signal.aborted) return;
       setError(extractErrorMessage(err, 'Unable to load your bookings.'));
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     loadBookings();
+    return () => abortRef.current?.abort();
   }, [loadBookings]);
 
   const handleConfirmCancel = async () => {

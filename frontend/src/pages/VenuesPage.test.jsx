@@ -95,12 +95,15 @@ describe('VenuesPage', () => {
     // Pagination Next click
     await user.click(screen.getByRole('button', { name: /next page/i }));
     await waitFor(() => {
-      expect(venueApi.listVenues).toHaveBeenLastCalledWith({
-        q: '',
-        city: '',
-        page: 2,
-        page_size: 9,
-      });
+      expect(venueApi.listVenues).toHaveBeenLastCalledWith(
+        {
+          q: '',
+          city: '',
+          page: 2,
+          page_size: 9,
+        },
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
+      );
     });
 
     // Search and city filter
@@ -109,12 +112,15 @@ describe('VenuesPage', () => {
     await user.click(screen.getByRole('button', { name: /^search$/i }));
 
     await waitFor(() => {
-      expect(venueApi.listVenues).toHaveBeenCalledWith({
-        q: 'Cue',
-        city: 'Mumbai',
-        page: 1,
-        page_size: 9,
-      });
+      expect(venueApi.listVenues).toHaveBeenCalledWith(
+        {
+          q: 'Cue',
+          city: 'Mumbai',
+          page: 1,
+          page_size: 9,
+        },
+        expect.objectContaining({ signal: expect.any(AbortSignal) })
+      );
     });
   });
 });

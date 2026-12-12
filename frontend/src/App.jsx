@@ -2,6 +2,7 @@ import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { GoogleOAuthProvider } from '@react-oauth/google';
 import { AuthProvider } from './context/AuthContext';
+import { ErrorBoundary } from './components/common/ErrorBoundary';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { AdminBookingsPage } from './pages/admin/AdminBookingsPage';
 import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
@@ -20,8 +21,7 @@ import { LandingPage } from './pages/public/LandingPage';
 import { VenueDetailsPage } from './pages/public/VenueDetailsPage';
 import { VenuesPage } from './pages/public/VenuesPage';
 import { ProtectedRoute } from './routes/ProtectedRoute';
-
-const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID || 'unconfigured-client-id';
+import { resolveGoogleClientId } from './utils/env';
 
 export function AppRoutes() {
   return (
@@ -141,9 +141,11 @@ export function AppRoutes() {
 }
 
 export default function App() {
-  return (
-    <GoogleOAuthProvider clientId={GOOGLE_CLIENT_ID}>
-      <BrowserRouter>
+  const googleClientId = resolveGoogleClientId(import.meta.env.VITE_GOOGLE_CLIENT_ID);
+
+  const appTree = (
+    <BrowserRouter>
+      <ErrorBoundary>
         <AuthProvider>
           <AppRoutes />
           <Toaster
@@ -157,7 +159,17 @@ export default function App() {
             }}
           />
         </AuthProvider>
-      </BrowserRouter>
+      </ErrorBoundary>
+    </BrowserRouter>
+  );
+
+  if (!googleClientId) {
+    return appTree;
+  }
+
+  return (
+    <GoogleOAuthProvider clientId={googleClientId}>
+      {appTree}
     </GoogleOAuthProvider>
   );
 }

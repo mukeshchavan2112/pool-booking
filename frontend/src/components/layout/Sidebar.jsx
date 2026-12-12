@@ -10,6 +10,19 @@ export function Sidebar({ title, items }) {
         <nav className="mt-1 flex flex-row gap-1 overflow-x-auto lg:flex-col">
           {items.map((item) => {
             const Icon = item.icon;
+            if (item.disabled || !item.to) {
+              return (
+                <span
+                  key={item.label}
+                  aria-disabled="true"
+                  title={item.hint || 'Select a venue first'}
+                  className="flex shrink-0 cursor-not-allowed items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-medium text-slate-500 opacity-60"
+                >
+                  {Icon && <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                  <span>{item.label}</span>
+                </span>
+              );
+            }
             return (
               <NavLink
                 key={item.label}

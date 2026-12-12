@@ -33,3 +33,9 @@ frontend/build/
 *.swo
 .DS_Store
 Thumbs.db
+
+# Secret and credential files
+*.pem
+*.key
+*.p12
+*service-account*.json

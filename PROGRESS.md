@@ -84,6 +84,34 @@
 - Production build (`npm run build`): succeeded (`dist/index.html`, `dist/assets/index-*.css`, `dist/assets/index-*.js` built in `3.35s`).
 - Live Docker backend verification (`http://localhost:8000/api` with `Origin: http://localhost:5173`): verified `GET /api/venues` (`200`, CORS header `Access-Control-Allow-Origin: http://localhost:5173`), `GET /api/venues/1` (`200`, 3 tables), and `GET /api/tables/1/availability` (`200`, 13 `Asia/Kolkata` slots).
 
+---
+
+## Audit Remediation Milestone — Completed
+
+### Backend Corrections
+- Added startup security validation in `backend/app/core/config.py` rejecting default/short `<32`-char `JWT_SECRET` when `ENVIRONMENT=production` and disallowing `CORS_ORIGINS="*"`.
+- Added strict `assert_safe_test_database` guard in `backend/tests/conftest.py` before database creation, migration, and truncation to prevent accidental destructive execution against development or production databases.
+- Restricted PostgreSQL port exposure in `docker-compose.yml` to `127.0.0.1:5432:5432` and added `ENVIRONMENT` to `.env.example` and `docker-compose.yml`.
+- Rejected explicit `null` values for non-nullable fields in `VenueUpdate` (`backend/app/schemas/venue.py`) with HTTP `422`.
+- Added row-level locking (`SELECT ... FOR UPDATE`) in `booking_service.cancel_booking` for concurrency-safe cancellations.
+- Handled concurrent first-time Google signup `IntegrityError` (`23505`) gracefully in `auth_service.authenticate_with_google`.
+- Restricted `add_pool_table` `409 Conflict` mapping to PostgreSQL unique-violation SQLSTATE `23505`.
+- Added paginated owner-scoped endpoints `GET /api/venues/me` and `GET /api/venues/me/{venue_id}` (returning both active and inactive owned venues).
+- Scope confirmations: retained `ADMIN` permission on `POST /api/bookings` (keeping strict owner-only cancellation isolation on `DELETE /api/bookings/{id}`) and preserved the `23:00` maximum closing hour.
+
+### Frontend Corrections
+- Added `AbortController` stale-request protection and cancellation checks across public, player, owner, and admin loaders.
+- Switched Owner Portal (`OwnerOverviewPage`, `OwnerVenuesPage`, `OwnerEditVenuePage`, `OwnerTablesPage`, `OwnerVenueBookingsPage`) to `/api/venues/me` and `/api/venues/me/{venueId}` with server-side pagination, inactive venue visibility, and consistent admin behaviour.
+- Disabled `Manage Tables` and `Venue Bookings` sidebar links when no venue is selected (`ownerNav.js`, `Sidebar.jsx`).
+- Updated venue price inputs (`OwnerCreateVenuePage`, `OwnerEditVenuePage`) to `min="0.01"` and `max="999999.99"`.
+- Preserved `pathname`, `search`, and `hash` in `LoginPage` post-login redirects.
+- Added root `ErrorBoundary` (`App.jsx`) and focus trapping/restoration in `Modal.jsx`.
+
+### Post-Remediation Verification Results
+- **Backend (`backend/.venv/Scripts/pytest.exe -v` against `pool_booking_test`):** **50 passed in 15.50s** (0 failed, 0 skipped), including 7 new regression tests in `backend/tests/test_remediation.py`.
+- **Frontend (`npm test` in `frontend/`):** **10 test files passed, 22 tests passed in 13.19s** (0 failed, 0 skipped), including 6 new regression tests in `frontend/src/test/remediation.test.jsx`.
+- **Frontend Production Build (`npm run build` in `frontend/`):** **Succeeded in 8.04s** (`dist/index.html 0.81 kB`, `dist/assets/index-BZKTWL6P.css 24.28 kB`, `dist/assets/index-B08hEgk_.js 355.80 kB`).
+
 ### Remaining External Configuration
 - Provide a real Google OAuth Web Client ID in `frontend/.env` (`VITE_GOOGLE_CLIENT_ID`) and root/backend `.env` (`GOOGLE_CLIENT_ID`) for interactive Google Sign-In in the browser.
 

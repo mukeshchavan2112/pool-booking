@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Clock, Disc, IndianRupee, MapPin } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -15,7 +15,7 @@ import { AvailabilityGrid } from '../../components/venues/AvailabilityGrid';
 import { TableCard } from '../../components/venues/TableCard';
 import { useAuth } from '../../hooks/useAuth';
 import { PublicLayout } from '../../layouts/PublicLayout';
-import { extractErrorMessage } from '../../utils/errorUtils';
+import { extractErrorMessage, isRequestCanceled } from '../../utils/errorUtils';
 import {
   formatCurrency,
   formatOperatingTime,
@@ -43,11 +43,19 @@ export function VenueDetailsPage() {
   const [bookingSubmitting, setBookingSubmitting] = useState(false);
   const [conflictBanner, setConflictBanner] = useState(null);
 
+  const venueAbortRef = useRef(null);
+  const availAbortRef = useRef(null);
+
   const loadVenueDetail = useCallback(async () => {
+    venueAbortRef.current?.abort();
+    const controller = new AbortController();
+    venueAbortRef.current = controller;
+
     setVenueLoading(true);
     setVenueError(null);
     try {
-      const data = await venueApi.getVenueDetail(venueId);
+      const data = await venueApi.getVenueDetail(venueId, { signal: controller.signal });
+      if (controller.signal.aborted) return;
       setVenue(data);
       setSelectedTable((prev) => {
         if (prev && data.tables?.some((t) => t.id === prev.id)) {
@@ -56,35 +64,53 @@ export function VenueDetailsPage() {
         return data.tables?.[0] || null;
       });
     } catch (err) {
+      if (isRequestCanceled(err) || controller.signal.aborted) return;
       setVenueError(extractErrorMessage(err, 'Unable to load venue details.'));
     } finally {
-      setVenueLoading(false);
+      if (!controller.signal.aborted) {
+        setVenueLoading(false);
+      }
     }
   }, [venueId]);
 
   useEffect(() => {
     loadVenueDetail();
+    return () => venueAbortRef.current?.abort();
   }, [loadVenueDetail]);
 
   const loadAvailability = useCallback(async () => {
+    availAbortRef.current?.abort();
     if (!selectedTable || !selectedDate) {
       setSlots([]);
+      setAvailLoading(false);
       return;
     }
+    const controller = new AbortController();
+    availAbortRef.current = controller;
+
     setAvailLoading(true);
     setAvailError(null);
     try {
-      const data = await tableApi.getTableAvailability(selectedTable.id, selectedDate);
+      const data = await tableApi.getTableAvailability(
+        selectedTable.id,
+        selectedDate,
+        { signal: controller.signal }
+      );
+      if (controller.signal.aborted) return;
       setSlots(data.slots || []);
     } catch (err) {
+      if (isRequestCanceled(err) || controller.signal.aborted) return;
       setAvailError(extractErrorMessage(err, 'Failed to fetch table availability.'));
     } finally {
-      setAvailLoading(false);
+      if (!controller.signal.aborted) {
+        setAvailLoading(false);
+      }
     }
   }, [selectedTable, selectedDate]);
 
   useEffect(() => {
     loadAvailability();
+    return () => availAbortRef.current?.abort();
   }, [loadAvailability]);
 
   const handleSelectSlot = (slot) => {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -16,7 +16,7 @@ import { SkeletonList } from '../../components/common/SkeletonLoader';
 import { VenueCard } from '../../components/venues/VenueCard';
 import { useAuth } from '../../hooks/useAuth';
 import { PublicLayout } from '../../layouts/PublicLayout';
-import { extractErrorMessage } from '../../utils/errorUtils';
+import { extractErrorMessage, isRequestCanceled } from '../../utils/errorUtils';
 
 const HOW_IT_WORKS = [
   {
@@ -65,22 +65,35 @@ export function LandingPage() {
   const [featuredVenues, setFeaturedVenues] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const abortRef = useRef(null);
 
   const loadFeaturedVenues = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError(null);
     try {
-      const data = await venueApi.listVenues({ page: 1, page_size: 3 });
+      const data = await venueApi.listVenues(
+        { page: 1, page_size: 3 },
+        { signal: controller.signal }
+      );
+      if (controller.signal.aborted) return;
       setFeaturedVenues(data.items || []);
     } catch (err) {
+      if (isRequestCanceled(err) || controller.signal.aborted) return;
       setError(extractErrorMessage(err, 'Unable to load featured venues.'));
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
     loadFeaturedVenues();
+    return () => abortRef.current?.abort();
   }, [loadFeaturedVenues]);
 
   return (

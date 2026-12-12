@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { CalendarDays, X } from 'lucide-react';
 import { adminApi } from '../../api/adminApi';
 import { Button } from '../../components/common/Button';
@@ -11,7 +11,7 @@ import { PageHeader } from '../../components/common/PageHeader';
 import { Pagination } from '../../components/common/Pagination';
 import { StatusBadge } from '../../components/common/StatusBadge';
 import { DashboardLayout } from '../../layouts/DashboardLayout';
-import { extractErrorMessage } from '../../utils/errorUtils';
+import { extractErrorMessage, isRequestCanceled } from '../../utils/errorUtils';
 import {
   formatBookingDate,
   formatCurrency,
@@ -33,26 +33,39 @@ export function AdminBookingsPage() {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const abortRef = useRef(null);
 
   const loadBookings = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
     setLoading(true);
     setError(null);
     try {
-      const data = await adminApi.listBookings({
-        date: dateFilter || undefined,
-        page,
-        page_size: PAGE_SIZE,
-      });
+      const data = await adminApi.listBookings(
+        {
+          date: dateFilter || undefined,
+          page,
+          page_size: PAGE_SIZE,
+        },
+        { signal: controller.signal }
+      );
+      if (controller.signal.aborted) return;
       setBookingsData(data);
     } catch (err) {
+      if (isRequestCanceled(err) || controller.signal.aborted) return;
       setError(extractErrorMessage(err, 'Unable to load bookings.'));
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) {
+        setLoading(false);
+      }
     }
   }, [dateFilter, page]);
 
   useEffect(() => {
     loadBookings();
+    return () => abortRef.current?.abort();
   }, [loadBookings]);
 
   const columns = [
