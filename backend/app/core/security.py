@@ -25,9 +25,9 @@ def make_pending_google_sub(email: str) -> str:
     return f"{PENDING_GOOGLE_SUB_PREFIX}{digest}"
 
 
-def is_pending_google_sub(google_sub: str) -> bool:
+def is_pending_google_sub(google_sub: str | None) -> bool:
     """Return True if google_sub is an unlinked seed placeholder."""
-    return google_sub.startswith(PENDING_GOOGLE_SUB_PREFIX)
+    return bool(google_sub) and google_sub.startswith(PENDING_GOOGLE_SUB_PREFIX)
 
 
 def verify_google_id_token(token: str) -> dict[str, Any]:
@@ -63,9 +63,10 @@ def verify_google_id_token(token: str) -> dict[str, Any]:
 def create_access_token(
     user_id: int,
     role: str,
+    token_version: int = 1,
     expires_delta: timedelta | None = None,
 ) -> str:
-    """Generate a signed JWT access token with user_id, role, and expiration."""
+    """Generate a signed JWT access token with user_id, role, token_version, and expiration."""
     settings = get_settings()
     expire_at = now_utc() + (
         expires_delta
@@ -75,6 +76,7 @@ def create_access_token(
     payload = {
         "sub": str(user_id),
         "role": role,
+        "token_version": token_version,
         "exp": expire_at,
     }
     return jwt.encode(payload, settings.JWT_SECRET, algorithm=settings.JWT_ALGORITHM)

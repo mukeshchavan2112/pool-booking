@@ -47,6 +47,9 @@ def test_production_jwt_secret_and_cors_guard() -> None:
         GOOGLE_CLIENT_ID="1234567890-abc.apps.googleusercontent.com",
         DATABASE_URL="postgresql+psycopg://prod_user:StrongProdPass99!@db.neon.tech/neondb?sslmode=require",
         CORS_ORIGINS="https://app.example.com",
+        RESEND_API_KEY="re_live_valid_test_key_12345",
+        EMAIL_FROM="CueSlot <noreply@cueslot.app>",
+        FRONTEND_URL="https://app.example.com",
     )
     assert valid.ENVIRONMENT == "production"
 

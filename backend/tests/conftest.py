@@ -59,6 +59,7 @@ from app.core.config import get_settings  # noqa: E402
 
 get_settings.cache_clear()
 
+from app.core.rate_limit import limiter  # noqa: E402
 from app.core.security import create_access_token, make_pending_google_sub  # noqa: E402
 from app.db.models.enums import GameType, UserRole  # noqa: E402
 from app.db.models.pool_table import PoolTable  # noqa: E402
@@ -121,6 +122,13 @@ def session_factory(test_engine: Engine) -> sessionmaker[Session]:
 
 
 @pytest.fixture(autouse=True)
+def reset_rate_limiter() -> Generator[None, None, None]:
+    limiter.reset()
+    yield
+    limiter.reset()
+
+
+@pytest.fixture(autouse=True)
 def clean_database(request: pytest.FixtureRequest) -> Generator[None, None, None]:
     if "no_db" in request.keywords:
         yield
@@ -167,7 +175,11 @@ def client(session_factory: sessionmaker[Session]) -> Generator[TestClient, None
 @pytest.fixture()
 def make_token():
     def _make(user: User) -> str:
-        return create_access_token(user_id=user.id, role=user.role.value)
+        return create_access_token(
+            user_id=user.id,
+            role=user.role.value,
+            token_version=user.token_version,
+        )
 
     return _make
 

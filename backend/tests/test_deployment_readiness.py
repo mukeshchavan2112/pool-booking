@@ -17,6 +17,9 @@ PROD_DB_URL = (
     "postgresql://neondb_owner:StrongProdPass99!@ep-cool-pooler.us-east-2.aws.neon.tech"
     "/neondb?sslmode=require"
 )
+PROD_RESEND_KEY = "re_live_valid_test_key_12345"
+PROD_EMAIL_FROM = "CueSlot <noreply@cueslot.app>"
+PROD_FRONTEND_URL = "https://cueslot.vercel.app"
 
 
 def test_normalize_postgresql_url_supports_local_docker_neon_render_and_skips_unrelated() -> None:
@@ -54,6 +57,9 @@ def test_settings_normalizes_neon_and_render_urls_without_losing_params() -> Non
         JWT_SECRET=PROD_JWT,
         GOOGLE_CLIENT_ID=PROD_CLIENT_ID,
         CORS_ORIGINS="https://cueslot.vercel.app",
+        RESEND_API_KEY=PROD_RESEND_KEY,
+        EMAIL_FROM=PROD_EMAIL_FROM,
+        FRONTEND_URL=PROD_FRONTEND_URL,
     )
     assert settings.DATABASE_URL == (
         "postgresql+psycopg://render_user:StrongPass123!@dpg-abc.render.com/pooldb?sslmode=require"
@@ -92,6 +98,9 @@ def test_production_rejects_placeholder_google_client_id_and_weak_db_creds() -> 
                 GOOGLE_CLIENT_ID=bad_client_id,
                 DATABASE_URL=PROD_DB_URL,
                 CORS_ORIGINS="https://cueslot.vercel.app",
+                RESEND_API_KEY=PROD_RESEND_KEY,
+                EMAIL_FROM=PROD_EMAIL_FROM,
+                FRONTEND_URL=PROD_FRONTEND_URL,
             )
 
     for bad_db_url in [
@@ -143,6 +152,9 @@ def test_production_rejects_placeholder_google_client_id_and_weak_db_creds() -> 
         GOOGLE_CLIENT_ID=PROD_CLIENT_ID,
         DATABASE_URL=PROD_DB_URL,
         CORS_ORIGINS="https://example.com,https://example.com:8443",
+        RESEND_API_KEY=PROD_RESEND_KEY,
+        EMAIL_FROM=PROD_EMAIL_FROM,
+        FRONTEND_URL="https://example.com",
     )
     assert valid_prod.cors_origins_list == [
         "https://example.com",

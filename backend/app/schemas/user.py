@@ -26,6 +26,8 @@ class UserProfile(BaseModel):
     email: EmailStr
     role: UserRole
     is_active: bool
+    email_verified: bool
+    has_password: bool = False
     created_at: datetime
 
 

@@ -32,9 +32,16 @@ def get_current_user(
     except (KeyError, TypeError, ValueError) as exc:
         raise UnauthorizedError("Invalid authentication token subject") from exc
 
+    raw_token_version = payload.get("token_version")
+    if isinstance(raw_token_version, bool) or not isinstance(raw_token_version, int):
+        raise UnauthorizedError("Invalid or expired authentication token")
+
     user = db.scalar(select(User).where(User.id == user_id))
     if user is None:
         raise UnauthorizedError("Authenticated user not found")
+
+    if user.token_version != raw_token_version:
+        raise UnauthorizedError("Authentication token has been revoked")
 
     if not user.is_active:
         raise ForbiddenError("User account is inactive")
