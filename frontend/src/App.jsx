@@ -8,13 +8,18 @@ import { AdminBookingsPage } from './pages/admin/AdminBookingsPage';
 import { AdminOverviewPage } from './pages/admin/AdminOverviewPage';
 import { AdminUsersPage } from './pages/admin/AdminUsersPage';
 import { AdminVenuesPage } from './pages/admin/AdminVenuesPage';
+import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
 import { LoginPage } from './pages/auth/LoginPage';
+import { ResetPasswordPage } from './pages/auth/ResetPasswordPage';
+import { SignupPage } from './pages/auth/SignupPage';
+import { VerifyEmailPage } from './pages/auth/VerifyEmailPage';
 import { OwnerCreateVenuePage } from './pages/owner/OwnerCreateVenuePage';
 import { OwnerEditVenuePage } from './pages/owner/OwnerEditVenuePage';
 import { OwnerOverviewPage } from './pages/owner/OwnerOverviewPage';
 import { OwnerTablesPage } from './pages/owner/OwnerTablesPage';
 import { OwnerVenueBookingsPage } from './pages/owner/OwnerVenueBookingsPage';
 import { OwnerVenuesPage } from './pages/owner/OwnerVenuesPage';
+import { AccountSecurityPage } from './pages/player/AccountSecurityPage';
 import { MyBookingsPage } from './pages/player/MyBookingsPage';
 import { PlayerDashboardPage } from './pages/player/PlayerDashboardPage';
 import { LandingPage } from './pages/public/LandingPage';
@@ -31,6 +36,10 @@ export function AppRoutes() {
       <Route path="/venues" element={<VenuesPage />} />
       <Route path="/venues/:venueId" element={<VenueDetailsPage />} />
       <Route path="/login" element={<LoginPage />} />
+      <Route path="/signup" element={<SignupPage />} />
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
 
       {/* Authenticated Player Routes */}
       <Route
@@ -46,6 +55,14 @@ export function AppRoutes() {
         element={
           <ProtectedRoute>
             <MyBookingsPage />
+          </ProtectedRoute>
+        }
+      />
+      <Route
+        path="/dashboard/security"
+        element={
+          <ProtectedRoute>
+            <AccountSecurityPage />
           </ProtectedRoute>
         }
       />

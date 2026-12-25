@@ -38,7 +38,8 @@ apiClient.interceptors.response.use(
   (error) => {
     const status = error?.response?.status;
     const requestUrl = String(error?.config?.url || '');
-    const isAuthLoginRequest = requestUrl.includes('/auth/google');
+    const isAuthLoginRequest =
+      requestUrl.includes('/auth/google') || requestUrl.includes('/auth/login');
 
     if (status === 401 && !isAuthLoginRequest) {
       localStorage.removeItem(TOKEN_STORAGE_KEY);

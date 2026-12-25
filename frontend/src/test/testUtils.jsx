@@ -9,6 +9,7 @@ export function makeAuthValue(overrides = {}) {
     isAuthenticated: false,
     isLoading: false,
     login: async () => null,
+    loginWithPassword: async () => null,
     logout: () => {},
     refreshUser: async () => null,
     ...overrides,

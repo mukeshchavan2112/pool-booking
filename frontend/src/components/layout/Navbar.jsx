@@ -147,7 +147,7 @@ export function Navbar() {
                 </div>
               ) : (
                 <Link to="/login" onClick={() => setMobileOpen(false)}>
-                  <Button className="w-full">Sign in with Google</Button>
+                  <Button className="w-full">Sign in</Button>
                 </Link>
               )}
             </div>

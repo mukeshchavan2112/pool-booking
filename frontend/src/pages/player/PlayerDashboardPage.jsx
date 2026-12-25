@@ -6,6 +6,7 @@ import {
   CalendarCheck,
   CalendarDays,
   Compass,
+  KeyRound,
   Mail,
   UserCheck,
   XCircle,
@@ -136,6 +137,13 @@ export function PlayerDashboardPage() {
                 Member since {formatBookingDate(user.created_at)}
               </p>
             )}
+            <Link
+              to="/dashboard/security"
+              className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-felt-400 hover:text-felt-300"
+            >
+              <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+              {user?.has_password ? 'Change Password' : 'Add Password Login'}
+            </Link>
           </div>
 
           <StatCard

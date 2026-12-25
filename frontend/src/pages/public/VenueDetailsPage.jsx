@@ -15,6 +15,11 @@ import { AvailabilityGrid } from '../../components/venues/AvailabilityGrid';
 import { TableCard } from '../../components/venues/TableCard';
 import { useAuth } from '../../hooks/useAuth';
 import { PublicLayout } from '../../layouts/PublicLayout';
+import {
+  clearPendingBookingIntent,
+  getPendingBookingIntent,
+  savePendingBookingIntent,
+} from '../../utils/bookingIntent';
 import { extractErrorMessage, isRequestCanceled } from '../../utils/errorUtils';
 import {
   formatCurrency,
@@ -24,7 +29,7 @@ import {
 
 export function VenueDetailsPage() {
   const { venueId } = useParams();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isLoading: isAuthLoading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -45,6 +50,34 @@ export function VenueDetailsPage() {
 
   const venueAbortRef = useRef(null);
   const availAbortRef = useRef(null);
+  const awaitingIntentRef = useRef(null);
+  const isAuthenticatedRef = useRef(isAuthenticated);
+  isAuthenticatedRef.current = isAuthenticated;
+
+  const applyPendingIntentIfPresent = useCallback(
+    (venueData) => {
+      if (!venueData || !isAuthenticatedRef.current) return false;
+      const pendingIntent = getPendingBookingIntent(venueId);
+      if (!pendingIntent) return false;
+
+      const matchedTable = venueData.tables?.find(
+        (t) => Number(t.id) === Number(pendingIntent.tableId)
+      );
+      if (matchedTable) {
+        awaitingIntentRef.current = pendingIntent;
+        setSelectedTable(matchedTable);
+        setSelectedDate(pendingIntent.date);
+        return true;
+      }
+
+      clearPendingBookingIntent();
+      setConflictBanner(
+        'The previously selected table is no longer available. Please choose another table.'
+      );
+      return false;
+    },
+    [venueId]
+  );
 
   const loadVenueDetail = useCallback(async () => {
     venueAbortRef.current?.abort();
@@ -57,6 +90,11 @@ export function VenueDetailsPage() {
       const data = await venueApi.getVenueDetail(venueId, { signal: controller.signal });
       if (controller.signal.aborted) return;
       setVenue(data);
+
+      if (applyPendingIntentIfPresent(data)) {
+        return;
+      }
+
       setSelectedTable((prev) => {
         if (prev && data.tables?.some((t) => t.id === prev.id)) {
           return prev;
@@ -71,12 +109,20 @@ export function VenueDetailsPage() {
         setVenueLoading(false);
       }
     }
-  }, [venueId]);
+  }, [venueId, applyPendingIntentIfPresent]);
 
   useEffect(() => {
+    if (isAuthLoading) return undefined;
     loadVenueDetail();
     return () => venueAbortRef.current?.abort();
-  }, [loadVenueDetail]);
+  }, [isAuthLoading, loadVenueDetail]);
+
+  useEffect(() => {
+    if (isAuthLoading || !isAuthenticated || !venue || awaitingIntentRef.current) {
+      return;
+    }
+    applyPendingIntentIfPresent(venue);
+  }, [venue, isAuthenticated, isAuthLoading, applyPendingIntentIfPresent]);
 
   const loadAvailability = useCallback(async () => {
     availAbortRef.current?.abort();
@@ -97,7 +143,30 @@ export function VenueDetailsPage() {
         { signal: controller.signal }
       );
       if (controller.signal.aborted) return;
-      setSlots(data.slots || []);
+      const fetchedSlots = data.slots || [];
+      setSlots(fetchedSlots);
+
+      const pendingIntent = awaitingIntentRef.current;
+      if (
+        pendingIntent &&
+        Number(pendingIntent.tableId) === Number(selectedTable.id) &&
+        pendingIntent.date === selectedDate
+      ) {
+        awaitingIntentRef.current = null;
+        clearPendingBookingIntent();
+        const targetTimeMs = Date.parse(pendingIntent.startTime);
+        const matchedSlot = fetchedSlots.find(
+          (slot) => Date.parse(slot.start_time) === targetTimeMs
+        );
+        if (matchedSlot && matchedSlot.available) {
+          setPendingSlot(matchedSlot);
+        } else {
+          const unavailableMsg =
+            'Your selected slot is no longer available. Please choose another available time.';
+          setConflictBanner(unavailableMsg);
+          toast.error(unavailableMsg);
+        }
+      }
     } catch (err) {
       if (isRequestCanceled(err) || controller.signal.aborted) return;
       setAvailError(extractErrorMessage(err, 'Failed to fetch table availability.'));
@@ -116,6 +185,12 @@ export function VenueDetailsPage() {
   const handleSelectSlot = (slot) => {
     setConflictBanner(null);
     if (!isAuthenticated) {
+      savePendingBookingIntent({
+        venueId,
+        tableId: selectedTable?.id,
+        date: selectedDate,
+        startTime: slot.start_time,
+      });
       toast('Please sign in to confirm your booking.');
       navigate('/login', { state: { from: location } });
       return;
@@ -274,7 +349,7 @@ export function VenueDetailsPage() {
                 {!isAuthenticated && selectedTable && (
                   <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-navy-700 bg-navy-900/60 p-4 sm:flex-row sm:items-center">
                     <p className="text-xs text-slate-300">
-                      Sign in with Google to reserve any available slot.
+                      Sign in with email or Google to reserve any available slot.
                     </p>
                     <Link to="/login" state={{ from: location }}>
                       <Button size="sm" variant="secondary">
